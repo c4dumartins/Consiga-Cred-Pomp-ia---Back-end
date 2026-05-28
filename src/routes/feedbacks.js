@@ -1,15 +1,11 @@
-const express = require("express");
+const express            = require("express");
 const feedbackController = require("../controllers/feedbackController");
+const authOptional       = require("../middlewares/authOptional");
 
 const router = express.Router();
 
-// GET todos os feedbacks
-router.get("/", feedbackController.getAllFeedback);
-
-// POST novo feedback
-router.post("/", feedbackController.createFeedback);
-
-// DELETE feedback apenas pelo dono
-router.delete("/:id", feedbackController.deleteFeedback);
+router.get("/",       feedbackController.getAllFeedback);
+router.post("/",      feedbackController.createFeedback);
+router.delete("/:id", authOptional, feedbackController.deleteFeedback);
 
 module.exports = router;
