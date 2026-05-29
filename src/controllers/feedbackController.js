@@ -1,6 +1,6 @@
 const db = require("../../db");
 
-exports.getAllFeedback = (req, res) => {
+const getAllFeedback = (req, res) => {
   db.query("SELECT * FROM feedback ORDER BY created_at DESC", (err, results) => {
     if (err) {
       console.error("Erro ao buscar feedbacks:", err);
@@ -10,11 +10,12 @@ exports.getAllFeedback = (req, res) => {
   });
 };
 
-exports.createFeedback = (req, res) => {
+const createFeedback = (req, res) => {
   const { name, email, message, user_id } = req.body;
 
-  if (!name || !email || !message || !user_id)
+  if (!name || !email || !message || !user_id) {
     return res.status(400).json({ error: "Todos os campos são obrigatórios" });
+  }
 
   db.query(
     "INSERT INTO feedback (name, email, message, user_id) VALUES (?, ?, ?, ?)",
@@ -36,32 +37,45 @@ exports.createFeedback = (req, res) => {
   );
 };
 
-exports.deleteFeedback = (req, res) => {
-  const { id }      = req.params;
-  const { user_id } = req.body;
+const deleteFeedback = (req, res) => {
+  const { id } = req.params;
+  const { user_id } = req.body; // Lembre-se: o front-end anônimo precisa mandar o user_id no body
 
-  // Caso 1: admin autenticado via JWT
+  // CASO 1: Admin autenticado via JWT (middleware authOptional gerou req.admin)
   if (req.admin) {
     return db.query("DELETE FROM feedback WHERE id = ?", [id], (err, result) => {
       if (err) return res.status(500).json({ error: err.message });
-      if (result.affectedRows === 0)
-        return res.status(404).json({ error: "Feedback não encontrado" });
-      res.status(204).send();
+      if (result.affectedRows === 0) return res.status(404).json({ error: "Feedback não encontrado" });
+      return res.status(204).send(); 
     });
   }
 
-  // Caso 2: cliente sem JWT — precisa do user_id no body
-  if (!user_id)
-    return res.status(400).json({ error: "user_id é obrigatório" });
+  // CASO 2: Usuário comum (precisa enviar o user_id)
+  if (!user_id) {
+    return res.status(400).json({ error: "Identificação (user_id) é obrigatória para excluir o feedback" });
+  }
 
-  db.query(
-    "DELETE FROM feedback WHERE id = ? AND user_id = ?",
-    [id, user_id],
-    (err, result) => {
-      if (err) return res.status(500).json({ error: err.message });
-      if (result.affectedRows === 0)
-        return res.status(403).json({ error: "Feedback não encontrado ou sem permissão" });
-      res.status(204).send();
+  db.query("SELECT user_id FROM feedback WHERE id = ?", [id], (err, results) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (results.length === 0) return res.status(404).json({ error: "Feedback não encontrado" });
+
+    const feedback = results[0];
+
+    // Verifica se é o dono do comentário
+    if (feedback.user_id === user_id) {
+      db.query("DELETE FROM feedback WHERE id = ?", [id], (err, result) => {
+        if (err) return res.status(500).json({ error: err.message });
+        return res.status(204).send();
+      });
+    } else {
+      return res.status(403).json({ error: "Você não tem permissão para excluir o comentário de outra pessoa" });
     }
-  );
+  });
+};
+
+// Exportando exatamente com os nomes que a rota vai procurar!
+module.exports = {
+  getAllFeedback,
+  createFeedback,
+  deleteFeedback
 };
